@@ -4,6 +4,10 @@ frontend/node_modules/
 .pnp
 .pnp.js
 
+# Build & Dist
+dist/
+build/
+
 # Next.js
 frontend/.next/
 frontend/out/

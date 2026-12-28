@@ -163,10 +163,10 @@ def test_tracker_handles_unavailable_and_provider_errors() -> None:
 
 
 def test_prices_history_and_manual_collect_endpoints() -> None:
-    secret = "test-supabase-jwt-secret-must-be-at-least-32-bytes"
+    signing_key = "unit-test-supabase-hmac-" + ("0" * 16)
     app.dependency_overrides[get_settings] = lambda: Settings(
         app_env="test",
-        supabase_jwt_secret=secret,
+        supabase_jwt_secret=signing_key,
         admin_user_ids="admin-collect-1",
     )
     client = TestClient(app)
@@ -176,7 +176,7 @@ def test_prices_history_and_manual_collect_endpoints() -> None:
     now = datetime.now(timezone.utc)
     user_tok = jwt.encode(
         {"sub": "regular-1", "aud": "authenticated", "exp": int((now + timedelta(minutes=10)).timestamp())},
-        secret,
+        signing_key,
         algorithm="HS256",
     )
     assert (
@@ -189,7 +189,7 @@ def test_prices_history_and_manual_collect_endpoints() -> None:
 
     admin_tok = jwt.encode(
         {"sub": "admin-collect-1", "aud": "authenticated", "exp": int((now + timedelta(minutes=10)).timestamp())},
-        secret,
+        signing_key,
         algorithm="HS256",
     )
     collect_res = client.post(

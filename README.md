@@ -44,7 +44,7 @@ molmitra/
 
 ---
 
-## Local Setup
+## Installation
 
 ### Prerequisites
 - **Node.js** 20+ and **npm**
@@ -137,3 +137,8 @@ cd frontend && npm test && npm run typecheck && npm run build
 - **Render (`backend/`):** Deploy using `render.yaml` (`--workers 1` + file-lock ensures APScheduler runs once). Set `CORS_ORIGINS=https://molmitra.vercel.app` and `FRONTEND_URL=https://molmitra.vercel.app`.
 - **Vercel (`frontend/`):** Root Directory = `frontend`. Set `NEXT_PUBLIC_API_URL` to your Render URL and `NEXT_PUBLIC_SUPABASE_*` keys.
 - **Supabase:** Add `https://molmitra.vercel.app` (Site URL) and `https://molmitra.vercel.app/auth/callback` (Redirect URLs).
+
+---
+
+## License
+Distributed under the [MIT License](LICENSE).

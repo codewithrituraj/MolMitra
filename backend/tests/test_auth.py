@@ -87,7 +87,8 @@ def test_auth_me_rejects_wrong_audience() -> None:
 def test_auth_me_rejects_invalid_signature() -> None:
     app.dependency_overrides[get_settings] = _override_settings
     client = TestClient(app)
-    token = _make_token(secret="different-secret-that-is-also-long-enough-32b")
+    mismatch_key = "unit-test-mismatch-hmac-" + ("x" * 16)
+    token = _make_token(secret=mismatch_key)
     res = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
     app.dependency_overrides.clear()
 
