@@ -92,7 +92,7 @@ export default function LandingPage() {
               <Link href="/explore">Explore</Link>
             </Button>
             <Button asChild size="sm">
-              <Link href="/dashboard">Open App</Link>
+              <Link href="/dashboard">Dashboard</Link>
             </Button>
           </div>
         </div>
