@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, RefreshCw } from "lucide-react";
+import Link from "next/link";
+import { CheckCircle2, RefreshCw, ShieldCheck } from "lucide-react";
 import { formatINR } from "@/lib/format";
+import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { AppShell } from "@/components/layout/app-shell";
 import { useTheme, ThemePreference } from "@/components/theme-provider";
 import { Button } from "@/components/ui/button";
@@ -26,6 +28,49 @@ export default function SettingsPage() {
     | { kind: "ok"; data: HealthPayload; latencyMs: number }
     | { kind: "error"; message: string }
   >({ kind: "loading" });
+
+  const [sessionInfo, setSessionInfo] = useState<{
+    email: string | null;
+    userId: string | null;
+    accessToken: string | null;
+  }>({ email: null, userId: null, accessToken: null });
+  const [authVerifyResult, setAuthVerifyResult] = useState<string | null>(null);
+  const [verifyingAuth, setVerifyingAuth] = useState(false);
+
+  useEffect(() => {
+    const supabase = createClient();
+    if (!supabase) return;
+    void supabase.auth.getSession().then(({ data }) => {
+      setSessionInfo({
+        email: data.session?.user?.email ?? null,
+        userId: data.session?.user?.id ?? null,
+        accessToken: data.session?.access_token ?? null,
+      });
+    });
+  }, []);
+
+  const verifyWithBackend = async () => {
+    if (!sessionInfo.accessToken) return;
+    setVerifyingAuth(true);
+    setAuthVerifyResult(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/auth/me`, {
+        headers: {
+          Authorization: `Bearer ${sessionInfo.accessToken}`,
+        },
+      });
+      const body = await res.json();
+      if (!res.ok) {
+        setAuthVerifyResult(`Rejected (${res.status}): ${body.detail ?? "Invalid token"}`);
+      } else {
+        setAuthVerifyResult(`Verified by FastAPI for ${body.email ?? body.id}`);
+      }
+    } catch {
+      setAuthVerifyResult(`Could not reach FastAPI at ${API_BASE_URL}`);
+    } finally {
+      setVerifyingAuth(false);
+    }
+  };
 
   const checkHealth = useCallback(async () => {
     setHealthState({ kind: "loading" });
@@ -161,11 +206,39 @@ export default function SettingsPage() {
 
         {/* Supabase Auth Status */}
         <section className="rounded-2xl border bg-[var(--card)] p-5 sm:p-6">
-          <h2 className="text-base font-semibold">Account &amp; Sync (Supabase)</h2>
-          <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-            Phase 1 runs locally with Demo data. Supabase PostgreSQL + Auth schema is
-            ready in <code>/database/migrations/001_initial_schema.sql</code>.
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold">Account &amp; Authentication</h2>
+              <p className="mt-1 text-sm text-[var(--muted-foreground)]">
+                {!isSupabaseConfigured()
+                  ? "Supabase environment variables are not set yet."
+                  : sessionInfo.email
+                    ? `Signed in as ${sessionInfo.email}`
+                    : "You are not signed in."}
+              </p>
+            </div>
+            {sessionInfo.accessToken ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={verifyingAuth}
+                onClick={() => void verifyWithBackend()}
+              >
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                <span>{verifyingAuth ? "Verifying..." : "Verify token with FastAPI"}</span>
+              </Button>
+            ) : (
+              <Button asChild variant="outline" size="sm">
+                <Link href="/login?next=/settings">Log in</Link>
+              </Button>
+            )}
+          </div>
+          {authVerifyResult ? (
+            <p className="mt-3 text-xs font-medium text-[var(--muted-foreground)]">
+              {authVerifyResult}
+            </p>
+          ) : null}
         </section>
       </div>
     </AppShell>

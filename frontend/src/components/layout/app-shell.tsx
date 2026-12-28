@@ -1,8 +1,8 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   Compass,
@@ -14,10 +14,14 @@ import {
   Sun,
   Moon,
   IndianRupee,
+  LogOut,
+  LogIn,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { createClient } from "@/lib/supabase/client";
 import { useTheme } from "@/components/theme-provider";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, mobilePrimary: true },
@@ -39,7 +43,39 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { resolvedTheme, setTheme } = useTheme();
+  const { toast } = useToast();
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  useEffect(() => {
+    const supabase = createClient();
+    if (!supabase) return;
+
+    void supabase.auth.getUser().then(({ data }) => {
+      setUserEmail(data.user?.email ?? null);
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUserEmail(session?.user?.email ?? null);
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
+
+  const handleLogout = async () => {
+    const supabase = createClient();
+    if (!supabase) return;
+    setLoggingOut(true);
+    await supabase.auth.signOut();
+    setLoggingOut(false);
+    toast({ title: "Logged out", tone: "info" });
+    router.push("/login");
+    router.refresh();
+  };
 
   const toggleTheme = () => {
     setTheme(resolvedTheme === "dark" ? "light" : "dark");
@@ -81,7 +117,14 @@ export function AppShell({
           })}
         </nav>
 
-        <div className="border-t p-3">
+        <div className="space-y-1 border-t p-3">
+          {userEmail ? (
+            <div className="px-3 py-1.5">
+              <p className="truncate text-xs font-medium text-[var(--foreground)]">
+                {userEmail}
+              </p>
+            </div>
+          ) : null}
           <Button
             type="button"
             variant="ghost"
@@ -101,6 +144,25 @@ export function AppShell({
               </>
             )}
           </Button>
+          {userEmail ? (
+            <Button
+              type="button"
+              variant="ghost"
+              className="w-full justify-start text-[var(--muted-foreground)]"
+              onClick={handleLogout}
+              disabled={loggingOut}
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              <span>{loggingOut ? "Logging out..." : "Log out"}</span>
+            </Button>
+          ) : (
+            <Button asChild variant="ghost" className="w-full justify-start">
+              <Link href={`/login?next=${encodeURIComponent(pathname)}`}>
+                <LogIn className="h-4 w-4" aria-hidden="true" />
+                <span>Log in</span>
+              </Link>
+            </Button>
+          )}
         </div>
       </aside>
 

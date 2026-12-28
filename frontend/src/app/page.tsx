@@ -85,6 +85,9 @@ export default function LandingPage() {
                 <Moon className="h-4 w-4" aria-hidden="true" />
               )}
             </button>
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/login">Log in</Link>
+            </Button>
             <Button asChild variant="outline" size="sm">
               <Link href="/explore">Explore</Link>
             </Button>

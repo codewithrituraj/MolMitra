@@ -9,8 +9,14 @@ class Settings(BaseSettings):
 
     app_name: str = "Molmitra API"
     app_env: str = "development"
-    app_version: str = "0.1.0"
+    app_version: str = "0.2.0"
     cors_origins: str = "http://localhost:3000"
+
+    # Supabase configuration (service role key and JWT secret stay server-side only)
+    supabase_url: str = ""
+    supabase_anon_key: str = ""
+    supabase_service_role_key: str = ""
+    supabase_jwt_secret: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -22,6 +28,12 @@ class Settings(BaseSettings):
     def cors_origin_list(self) -> list[str]:
         """Return comma-separated CORS origins as a cleaned list."""
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def supabase_jwks_url(self) -> str:
+        """Return the Supabase JWKS endpoint URL when SUPABASE_URL is set."""
+        base = self.supabase_url.rstrip("/")
+        return f"{base}/auth/v1/.well-known/jwks.json" if base else ""
 
 
 @lru_cache

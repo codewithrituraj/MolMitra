@@ -83,5 +83,14 @@ npm run build
 
 ---
 
-## Database Migrations
-Apply `database/migrations/001_initial_schema.sql` in your Supabase SQL Editor or via Supabase CLI to initialize `profiles`, `products`, `price_history`, `watchlists`, `price_alerts`, and `notifications` with RLS policies.
+## Database Migrations & Supabase Setup (Phase 2)
+1. Create a Supabase project at [supabase.com](https://supabase.com).
+2. In **SQL Editor**, run the migrations in order:
+   - `database/migrations/001_initial_schema.sql`
+   - `database/migrations/002_phase2_auth_catalog.sql`
+3. In **Authentication -> URL Configuration**, set:
+   - **Site URL:** `http://localhost:3000`
+   - **Redirect URLs:** `http://localhost:3000/auth/callback`
+4. Copy your project keys into `frontend/.env.local` and `backend/.env` (from `.env.example`):
+   - Frontend: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_API_URL=http://localhost:8000`
+   - Backend: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_JWT_SECRET` (never expose service key or JWT secret to the frontend).
