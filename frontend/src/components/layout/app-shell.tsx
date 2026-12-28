@@ -197,7 +197,7 @@ export function AppShell({
               href="/notifications"
               aria-label="Notifications"
               className={cn(
-                "relative flex h-9 w-9 items-center justify-center rounded-lg",
+                "relative flex h-11 w-11 items-center justify-center rounded-lg",
                 pathname === "/notifications"
                   ? "bg-[var(--primary-soft)] text-[var(--primary-soft-foreground)]"
                   : "text-[var(--muted-foreground)] hover:bg-[var(--muted)]"
@@ -205,7 +205,7 @@ export function AppShell({
             >
               <Inbox className="h-4 w-4" aria-hidden="true" />
               {unreadCount > 0 ? (
-                <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--primary)] px-1 text-[10px] font-bold text-[var(--primary-foreground)] tabular-nums">
+                <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--primary)] px-1 text-[10px] font-bold text-[var(--primary-foreground)] tabular-nums">
                   {unreadCount}
                 </span>
               ) : null}
@@ -214,7 +214,7 @@ export function AppShell({
               href="/settings"
               aria-label="Settings"
               className={cn(
-                "flex h-9 w-9 items-center justify-center rounded-lg",
+                "flex h-11 w-11 items-center justify-center rounded-lg",
                 pathname === "/settings"
                   ? "bg-[var(--primary-soft)] text-[var(--primary-soft-foreground)]"
                   : "text-[var(--muted-foreground)] hover:bg-[var(--muted)]"
@@ -226,7 +226,7 @@ export function AppShell({
               type="button"
               onClick={toggleTheme}
               aria-label="Toggle colour theme"
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-[var(--muted-foreground)] hover:bg-[var(--muted)]"
+              className="flex h-11 w-11 items-center justify-center rounded-lg text-[var(--muted-foreground)] hover:bg-[var(--muted)]"
             >
               {resolvedTheme === "dark" ? (
                 <Sun className="h-4 w-4" aria-hidden="true" />

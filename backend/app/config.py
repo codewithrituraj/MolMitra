@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     app_env: str = "development"
     app_version: str = "0.2.0"
     cors_origins: str = "http://localhost:3000"
+    enable_scheduler: bool = True
 
     # Supabase configuration (service role key and JWT secret stay server-side only)
     supabase_url: str = ""

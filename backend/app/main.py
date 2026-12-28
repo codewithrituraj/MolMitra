@@ -2,10 +2,12 @@
 
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+import fcntl
+from pathlib import Path
 from apscheduler.schedulers.background import BackgroundScheduler
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.auth.supabase import AuthenticatedUser, get_current_user
 from app.config import get_settings
@@ -29,21 +31,41 @@ def _scheduled_collect_job() -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Run initial price collection and schedule periodic checks via APScheduler."""
-    scheduler = BackgroundScheduler(timezone="UTC")
-    scheduler.add_job(
-        _scheduled_collect_job,
-        trigger="interval",
-        minutes=60,
-        id="molmitra-price-collector",
-        replace_existing=True,
-    )
-    scheduler.start()
-    _scheduled_collect_job()
+    """Ensure APScheduler runs in at most one worker process via an OS file lock."""
+    scheduler: BackgroundScheduler | None = None
+    lock_file = None
+
+    if settings.enable_scheduler:
+        try:
+            lock_path = Path("/tmp/molmitra_scheduler.lock")
+            lock_file = lock_path.open("w")
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            scheduler = BackgroundScheduler(timezone="UTC")
+            scheduler.add_job(
+                _scheduled_collect_job,
+                trigger="interval",
+                minutes=60,
+                id="molmitra-price-collector",
+                replace_existing=True,
+            )
+            scheduler.start()
+            _scheduled_collect_job()
+        except OSError:
+            # Another worker already holds the scheduler lock
+            if lock_file is not None:
+                lock_file.close()
+                lock_file = None
+
     try:
         yield
     finally:
-        scheduler.shutdown(wait=False)
+        if scheduler is not None:
+            scheduler.shutdown(wait=False)
+        if lock_file is not None:
+            try:
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+            finally:
+                lock_file.close()
 
 
 app = FastAPI(
@@ -57,9 +79,19 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    """Attach baseline security headers to every API response."""
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
 
 app.include_router(products_router.router)
 app.include_router(intelligence_router.router)
@@ -81,7 +113,7 @@ class HealthResponse(BaseModel):
 class ParseUrlRequest(BaseModel):
     """Request payload for product URL validation."""
 
-    url: str
+    url: str = Field(min_length=1, max_length=2048)
 
 
 class ParseUrlResponse(BaseModel):

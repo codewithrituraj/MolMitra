@@ -231,10 +231,17 @@ def get_product_history(
 
 @router.post("/collect", response_model=CollectionRunResult, tags=["engine"])
 def trigger_price_collection(
+    user: AuthenticatedUser = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
     provider: PriceProvider = Depends(get_price_provider),
     tracker: PriceTrackerEngine = Depends(get_tracker_engine),
 ) -> CollectionRunResult:
-    """Manual trigger for the scheduled price-collection job (for testing)."""
+    """Admin-only manual trigger for the scheduled price-collection job."""
+    if not is_admin_user(user, settings):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only admins may trigger manual price collection.",
+        )
     return tracker.collect_prices(provider)
 
 
@@ -332,8 +339,15 @@ def get_product_history(
 
 @router.post("/collect", response_model=CollectionRunResult, tags=["engine"])
 def trigger_price_collection(
+    user: AuthenticatedUser = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
     provider: PriceProvider = Depends(get_price_provider),
     tracker: PriceTrackerEngine = Depends(get_tracker_engine),
 ) -> CollectionRunResult:
-    """Manual trigger for the scheduled price-collection job (for testing)."""
+    """Admin-only manual trigger for the scheduled price-collection job."""
+    if not is_admin_user(user, settings):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only admins may trigger manual price collection.",
+        )
     return tracker.collect_prices(provider)

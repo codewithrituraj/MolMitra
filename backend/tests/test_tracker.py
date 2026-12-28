@@ -1,7 +1,10 @@
 """Tests for Phase 4 Price Tracking Engine, period calculations, and APIs."""
 
+from datetime import datetime, timedelta, timezone
+import jwt
 from fastapi.testclient import TestClient
 
+from app.config import Settings, get_settings
 from app.main import app
 from app.providers.base import (
     CurrentPriceQuote,
@@ -160,9 +163,40 @@ def test_tracker_handles_unavailable_and_provider_errors() -> None:
 
 
 def test_prices_history_and_manual_collect_endpoints() -> None:
+    secret = "test-supabase-jwt-secret-must-be-at-least-32-bytes"
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        app_env="test",
+        supabase_jwt_secret=secret,
+        admin_user_ids="admin-collect-1",
+    )
     client = TestClient(app)
 
-    collect_res = client.post("/api/products/collect")
+    # Unauthenticated -> 401; regular user -> 403
+    assert client.post("/api/products/collect").status_code == 401
+    now = datetime.now(timezone.utc)
+    user_tok = jwt.encode(
+        {"sub": "regular-1", "aud": "authenticated", "exp": int((now + timedelta(minutes=10)).timestamp())},
+        secret,
+        algorithm="HS256",
+    )
+    assert (
+        client.post(
+            "/api/products/collect",
+            headers={"Authorization": f"Bearer {user_tok}"},
+        ).status_code
+        == 403
+    )
+
+    admin_tok = jwt.encode(
+        {"sub": "admin-collect-1", "aud": "authenticated", "exp": int((now + timedelta(minutes=10)).timestamp())},
+        secret,
+        algorithm="HS256",
+    )
+    collect_res = client.post(
+        "/api/products/collect",
+        headers={"Authorization": f"Bearer {admin_tok}"},
+    )
+    app.dependency_overrides.clear()
     assert collect_res.status_code == 200
     assert collect_res.json()["checked"] >= 25
 

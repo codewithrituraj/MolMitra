@@ -1,6 +1,6 @@
 """Phase 6 Notification API routes: in-app, Resend email, Web Push, and Telegram."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
 
 from app.auth.supabase import AuthenticatedUser, get_current_user
@@ -8,6 +8,7 @@ from app.config import Settings, get_settings
 from app.providers.base import PriceProvider
 from app.routers.alerts import get_alerts_service
 from app.routers.products import get_price_provider
+from app.services.intelligence import SlidingWindowRateLimiter
 from app.services.notifications import (
     AlertEvaluationOutcome,
     DeliveryRecord,
@@ -24,6 +25,7 @@ from app.services.user_tracking import AlertsService, _AlertRecord
 router = APIRouter(prefix="/api/notifications", tags=["notifications"])
 
 _notification_service = NotificationService()
+_telegram_confirm_limiter = SlidingWindowRateLimiter()
 
 
 def get_notification_service() -> NotificationService:
@@ -158,8 +160,15 @@ def create_telegram_link_code(
 @router.post("/telegram/confirm", response_model=TelegramLinkRecord)
 def confirm_telegram_link(
     payload: TelegramConfirmRequest,
+    request: Request,
     service: NotificationService = Depends(get_notification_service),
 ) -> TelegramLinkRecord:
+    client_ip = request.client.host if request.client else "unknown"
+    if not _telegram_confirm_limiter.allow(f"tg:{client_ip}", limit_per_minute=5):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many confirmation attempts. Please wait a minute.",
+        )
     try:
         return service.confirm_telegram_code(
             code=payload.code,
