@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from app.auth.supabase import AuthenticatedUser, get_current_user
 from app.config import get_settings
 from app.routers import alerts as alerts_router
+from app.routers import intelligence as intelligence_router
 from app.routers import notifications as notifications_router
 from app.routers import products as products_router
 from app.routers import watchlist as watchlist_router
@@ -61,6 +62,7 @@ app.add_middleware(
 )
 
 app.include_router(products_router.router)
+app.include_router(intelligence_router.router)
 app.include_router(watchlist_router.router)
 app.include_router(alerts_router.router)
 app.include_router(notifications_router.router)

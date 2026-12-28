@@ -29,6 +29,15 @@ class Settings(BaseSettings):
     telegram_bot_token: str = ""
     telegram_bot_username: str = "MolmitraAlertsBot"
 
+    # Phase 7 Price Intelligence & Ask Molmitra (Gemini stays backend-only)
+    deal_great_below_avg_pct: float = 8.0
+    deal_good_below_avg_pct: float = 2.5
+    deal_expensive_above_avg_pct: float = 4.0
+    min_history_days_for_verdict: int = 14
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
+    ask_molmitra_rate_limit_per_minute: int = 10
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
