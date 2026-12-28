@@ -19,6 +19,16 @@ class Settings(BaseSettings):
     supabase_jwt_secret: str = ""
     admin_user_ids: str = ""
 
+    # Phase 6 Notification channels (all stay server-side only)
+    frontend_url: str = "http://localhost:3000"
+    resend_api_key: str = ""
+    resend_from_email: str = "Molmitra <alerts@molmitra.in>"
+    vapid_public_key: str = ""
+    vapid_private_key: str = ""
+    vapid_subject: str = "mailto:alerts@molmitra.in"
+    telegram_bot_token: str = ""
+    telegram_bot_username: str = "MolmitraAlertsBot"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

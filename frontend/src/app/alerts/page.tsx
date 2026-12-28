@@ -2,8 +2,9 @@
 
 import React, { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Bell, Pencil, Trash2 } from "lucide-react";
+import { Bell, BellRing, Pencil, Trash2 } from "lucide-react";
 import { formatINR } from "@/lib/format";
+import { subscribeBrowserPush } from "@/lib/notifications-api";
 import { fetchProducts, ProductSummary } from "@/lib/products-api";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -33,6 +34,7 @@ function AlertsContent() {
   const [editTarget, setEditTarget] = useState(0);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [showPushPrompt, setShowPushPrompt] = useState(false);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -93,6 +95,13 @@ function AlertsContent() {
           description: `Target set to ${formatINR(created.target_price_inr)}.`,
           tone: "success",
         });
+        if (
+          typeof window !== "undefined" &&
+          "Notification" in window &&
+          Notification.permission === "default"
+        ) {
+          setShowPushPrompt(true);
+        }
         return;
       } catch {
         toast({ title: "Could not save alert", tone: "error" });
@@ -249,6 +258,64 @@ function AlertsContent() {
             </div>
           </div>
         </form>
+
+        {/* Contextual Web Push Permission Prompt (only shown after creating an alert) */}
+        {showPushPrompt ? (
+          <div className="flex flex-col justify-between gap-4 rounded-2xl border border-[var(--primary)]/30 bg-[var(--primary-soft)] p-5 text-[var(--primary-soft-foreground)] sm:flex-row sm:items-center">
+            <div className="flex items-start gap-3">
+              <BellRing className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+              <div>
+                <p className="text-sm font-semibold">
+                  Get instant browser alerts when this price drops
+                </p>
+                <p className="mt-0.5 text-xs opacity-90">
+                  We only notify you when your target price is reached — no spam or
+                  promotional messages. You can turn this off anytime in Settings.
+                </p>
+              </div>
+            </div>
+            <div className="flex shrink-0 gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setShowPushPrompt(false)}
+              >
+                Not now
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  void (async () => {
+                    if (!accessToken) {
+                      setShowPushPrompt(false);
+                      return;
+                    }
+                    try {
+                      await subscribeBrowserPush(accessToken);
+                      toast({
+                        title: "Browser push enabled",
+                        tone: "success",
+                      });
+                    } catch (err) {
+                      toast({
+                        title: "Could not enable push",
+                        description:
+                          err instanceof Error ? err.message : "Permission declined.",
+                        tone: "info",
+                      });
+                    } finally {
+                      setShowPushPrompt(false);
+                    }
+                  })();
+                }}
+              >
+                Enable push
+              </Button>
+            </div>
+          </div>
+        ) : null}
 
         {loading ? (
           <div className="space-y-3">

@@ -18,6 +18,7 @@ import {
   LogIn,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { fetchNotificationsFeed } from "@/lib/notifications-api";
 import { createClient } from "@/lib/supabase/client";
 import { useTheme } from "@/components/theme-provider";
 import { Button } from "@/components/ui/button";
@@ -48,13 +49,22 @@ export function AppShell({
   const { toast } = useToast();
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
     const supabase = createClient();
     if (!supabase) return;
 
-    void supabase.auth.getUser().then(({ data }) => {
-      setUserEmail(data.user?.email ?? null);
+    void supabase.auth.getSession().then(({ data }) => {
+      setUserEmail(data.session?.user?.email ?? null);
+      const token = data.session?.access_token;
+      if (token) {
+        void fetchNotificationsFeed(token)
+          .then((res) => setUnreadCount(res.unread_count))
+          .catch(() => {
+            // Ignore when backend is offline
+          });
+      }
     });
 
     const {
@@ -64,7 +74,7 @@ export function AppShell({
     });
 
     return () => subscription.unsubscribe();
-  }, []);
+  }, [pathname]);
 
   const handleLogout = async () => {
     const supabase = createClient();
@@ -111,7 +121,12 @@ export function AppShell({
                 )}
               >
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{item.label}</span>
+                <span className="flex-1">{item.label}</span>
+                {item.href === "/notifications" && unreadCount > 0 ? (
+                  <span className="rounded-full bg-[var(--primary)] px-2 py-0.5 text-[11px] font-semibold text-[var(--primary-foreground)] tabular-nums">
+                    {unreadCount}
+                  </span>
+                ) : null}
               </Link>
             );
           })}
@@ -182,13 +197,18 @@ export function AppShell({
               href="/notifications"
               aria-label="Notifications"
               className={cn(
-                "flex h-9 w-9 items-center justify-center rounded-lg",
+                "relative flex h-9 w-9 items-center justify-center rounded-lg",
                 pathname === "/notifications"
                   ? "bg-[var(--primary-soft)] text-[var(--primary-soft-foreground)]"
                   : "text-[var(--muted-foreground)] hover:bg-[var(--muted)]"
               )}
             >
               <Inbox className="h-4 w-4" aria-hidden="true" />
+              {unreadCount > 0 ? (
+                <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--primary)] px-1 text-[10px] font-bold text-[var(--primary-foreground)] tabular-nums">
+                  {unreadCount}
+                </span>
+              ) : null}
             </Link>
             <Link
               href="/settings"

@@ -79,6 +79,7 @@ class AlertItemResponse(BaseModel):
     target_price_inr: float
     notification_channel: str
     is_active: bool
+    armed: bool = True
     triggered: bool
     last_triggered_at: str | None = None
     created_at: str
@@ -101,6 +102,7 @@ class _AlertRecord(BaseModel):
     target_price_inr: float
     notification_channel: str
     is_active: bool
+    armed: bool = True
     last_triggered_at: str | None = None
     created_at: str
     updated_at: str
@@ -315,6 +317,7 @@ class AlertsService:
             target_price_inr=rec.target_price_inr,
             notification_channel=rec.notification_channel,
             is_active=rec.is_active,
+            armed=rec.armed,
             triggered=triggered,
             last_triggered_at=rec.last_triggered_at,
             created_at=rec.created_at,
