@@ -22,7 +22,11 @@ import {
   ProductHistoryResponse,
   ProductPricesResponse,
 } from "@/lib/products-api";
-import { loadWatchlistIds, saveWatchlistIds } from "@/lib/storage";
+import {
+  loadWatchlistIds,
+  recordRecentlyViewed,
+  saveWatchlistIds,
+} from "@/lib/storage";
 import { AppShell } from "@/components/layout/app-shell";
 import { DealBadge } from "@/components/molmitra/deal-badge";
 import { ChartCard } from "@/components/molmitra/chart-card";
@@ -51,7 +55,10 @@ export default function ProductDetailPage() {
 
   useEffect(() => {
     setWatchlistIds(loadWatchlistIds());
-  }, []);
+    if (productId) {
+      recordRecentlyViewed(productId);
+    }
+  }, [productId]);
 
   const loadInitial = useCallback(async () => {
     if (!productId) return;

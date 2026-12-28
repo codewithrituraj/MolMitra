@@ -1,150 +1,266 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { DEMO_PRODUCTS } from "@/lib/demo-data";
-import { formatINR } from "@/lib/format";
-import { loadAlerts, loadWatchlistIds, saveWatchlistIds } from "@/lib/storage";
+import { Bookmark, Sparkles, TrendingDown, History } from "lucide-react";
+import { fetchProducts, ProductSummary } from "@/lib/products-api";
+import {
+  loadRecentlyViewedIds,
+  loadWatchlistIds,
+  saveWatchlistIds,
+} from "@/lib/storage";
 import { AppShell } from "@/components/layout/app-shell";
 import { PasteLinkBar } from "@/components/molmitra/paste-link-bar";
-import { ChartCard } from "@/components/molmitra/chart-card";
 import { PriceCard } from "@/components/molmitra/price-card";
-import { SkeletonCard, SkeletonChart } from "@/components/molmitra/states";
+import {
+  EmptyState,
+  ErrorState,
+  SkeletonCard,
+} from "@/components/molmitra/states";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 
 export default function DashboardPage() {
-  const [watchlistIds, setWatchlistIds] = useState<string[]>([]);
-  const [alertCount, setAlertCount] = useState<number>(0);
-  const [ready, setReady] = useState(false);
   const { toast } = useToast();
+  const [catalog, setCatalog] = useState<ProductSummary[]>([]);
+  const [watchlistIds, setWatchlistIds] = useState<string[]>([]);
+  const [recentIds, setRecentIds] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadDashboard = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetchProducts({});
+      setCatalog(res.items);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not load dashboard products."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     setWatchlistIds(loadWatchlistIds());
-    setAlertCount(loadAlerts().filter((a) => a.active).length);
-    setReady(true);
-  }, []);
+    setRecentIds(loadRecentlyViewedIds());
+    void loadDashboard();
+  }, [loadDashboard]);
 
   const toggleWatchlist = (productId: string) => {
-    setWatchlistIds((prev) => {
-      const exists = prev.includes(productId);
-      const next = exists ? prev.filter((id) => id !== productId) : [...prev, productId];
-      saveWatchlistIds(next);
-      toast({
-        title: exists ? "Removed from Watchlist" : "Added to Watchlist",
-        tone: "info",
-      });
-      return next;
+    const exists = watchlistIds.includes(productId);
+    const next = exists
+      ? watchlistIds.filter((id) => id !== productId)
+      : [...watchlistIds, productId];
+    setWatchlistIds(next);
+    saveWatchlistIds(next);
+
+    toast({
+      title: exists ? "Removed from Watchlist" : "Added to Watchlist",
+      tone: "info",
+      action: {
+        label: "Undo",
+        onClick: () => {
+          setWatchlistIds(watchlistIds);
+          saveWatchlistIds(watchlistIds);
+        },
+      },
     });
   };
 
-  const featured = DEMO_PRODUCTS[0];
-  const watchedProducts = DEMO_PRODUCTS.filter((p) => watchlistIds.includes(p.id));
-  const dropCount = DEMO_PRODUCTS.filter((p) => p.currentPrice < p.previousPrice).length;
+  // Tracked products with price drops shown first
+  const trackedProducts = useMemo(() => {
+    const list = catalog.filter((p) => watchlistIds.includes(p.id));
+    return [...list].sort((a, b) => {
+      const aDiff = a.lowest_price_inr - a.previous_price_inr;
+      const bDiff = b.lowest_price_inr - b.previous_price_inr;
+      return aDiff - bDiff;
+    });
+  }, [catalog, watchlistIds]);
+
+  // Recent price drops across catalog
+  const recentDrops = useMemo(() => {
+    return catalog
+      .filter((p) => p.lowest_price_inr < p.previous_price_inr)
+      .sort(
+        (a, b) =>
+          (a.lowest_price_inr - a.previous_price_inr) / a.previous_price_inr -
+          (b.lowest_price_inr - b.previous_price_inr) / b.previous_price_inr
+      )
+      .slice(0, 3);
+  }, [catalog]);
+
+  // Best deals relative to 90-day average
+  const bestDeals = useMemo(() => {
+    return [...catalog]
+      .sort(
+        (a, b) =>
+          (a.lowest_price_inr - a.average_price_90d) / a.average_price_90d -
+          (b.lowest_price_inr - b.average_price_90d) / b.average_price_90d
+      )
+      .slice(0, 3);
+  }, [catalog]);
+
+  // Recently viewed products
+  const recentlyViewed = useMemo(() => {
+    return recentIds
+      .map((id) => catalog.find((p) => p.id === id))
+      .filter((p): p is ProductSummary => Boolean(p))
+      .slice(0, 3);
+  }, [catalog, recentIds]);
 
   return (
     <AppShell
       title="Dashboard"
-      description="Your calm overview of tracked products and recent price movements (Demo data)."
+      description="Your tracked products, recent price drops, best deals, and recently viewed items (Demo data)."
     >
-      <div className="space-y-6">
+      <div className="space-y-8">
         <div className="rounded-2xl border bg-[var(--card)] p-5">
           <h2 className="mb-3 text-sm font-semibold">Check a product link</h2>
           <PasteLinkBar />
         </div>
 
-        {/* Summary Metrics */}
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div className="rounded-2xl border bg-[var(--card)] p-5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-[var(--muted-foreground)]">
-                Watchlist items
-              </span>
-              <span className="rounded-md bg-[var(--muted)] px-2 py-0.5 text-[11px] text-[var(--muted-foreground)]">
-                Demo data
-              </span>
-            </div>
-            <p className="mt-2 text-3xl font-bold tabular-nums">
-              {ready ? watchlistIds.length : "—"}
-            </p>
-          </div>
-
-          <div className="rounded-2xl border bg-[var(--card)] p-5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-[var(--muted-foreground)]">
-                Active price alerts
-              </span>
-              <span className="rounded-md bg-[var(--muted)] px-2 py-0.5 text-[11px] text-[var(--muted-foreground)]">
-                Demo data
-              </span>
-            </div>
-            <p className="mt-2 text-3xl font-bold tabular-nums">
-              {ready ? alertCount : "—"}
-            </p>
-          </div>
-
-          <div className="rounded-2xl border bg-[var(--card)] p-5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-[var(--muted-foreground)]">
-                Catalog price drops
-              </span>
-              <span className="rounded-md bg-[var(--muted)] px-2 py-0.5 text-[11px] text-[var(--muted-foreground)]">
-                Demo data
-              </span>
-            </div>
-            <p className="mt-2 text-3xl font-bold tabular-nums">
-              {dropCount} <span className="text-sm font-normal text-[var(--muted-foreground)]">of {DEMO_PRODUCTS.length}</span>
-            </p>
-          </div>
-        </div>
-
-        {/* Featured Price History Chart */}
-        {ready ? (
-          <ChartCard
-            title={featured.title}
-            subtitle={`${featured.storeName} · Lowest 90d: ${formatINR(featured.lowestPrice90d)}`}
-            currentPrice={featured.currentPrice}
-            previousPrice={featured.previousPrice}
-            lowestPrice={featured.lowestPrice90d}
-            averagePrice={featured.averagePrice90d}
-            highestPrice={featured.highestPrice90d}
-            data={featured.history}
-            isDemoData
+        {error ? (
+          <ErrorState
+            title="Could not load dashboard"
+            description={error}
+            onRetry={() => void loadDashboard()}
           />
-        ) : (
-          <SkeletonChart />
-        )}
-
-        {/* Watchlist Preview */}
-        <section>
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-lg font-semibold">From your Watchlist</h2>
-            <Button asChild variant="ghost" size="sm">
-              <Link href="/watchlist">View all</Link>
-            </Button>
+        ) : loading ? (
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            <SkeletonCard />
+            <SkeletonCard />
+            <SkeletonCard />
           </div>
+        ) : (
+          <>
+            {/* 1. Tracked Products */}
+            <section>
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="flex items-center gap-2 text-lg font-semibold">
+                  <Bookmark className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+                  <span>Tracked products</span>
+                </h2>
+                <Button asChild variant="ghost" size="sm">
+                  <Link href="/watchlist">Manage watchlist</Link>
+                </Button>
+              </div>
 
-          {!ready ? (
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              <SkeletonCard />
-              <SkeletonCard />
-              <SkeletonCard />
-            </div>
-          ) : (
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {(watchedProducts.length > 0 ? watchedProducts : DEMO_PRODUCTS.slice(0, 3)).map(
-                (product) => (
+              {trackedProducts.length === 0 ? (
+                <EmptyState
+                  icon={<Bookmark className="h-6 w-6" aria-hidden="true" />}
+                  title="Track your first product"
+                  description="Tap Watchlist on any product in Explore to monitor its price drops and set targets."
+                  action={
+                    <Button asChild>
+                      <Link href="/explore">Explore 25 products</Link>
+                    </Button>
+                  }
+                />
+              ) : (
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  {trackedProducts.slice(0, 3).map((product) => (
+                    <PriceCard
+                      key={product.id}
+                      product={product}
+                      inWatchlist
+                      onToggleWatchlist={toggleWatchlist}
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* 2. Recent Price Drops */}
+            <section>
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="flex items-center gap-2 text-lg font-semibold">
+                  <TrendingDown className="h-4 w-4 text-[var(--price-drop)]" aria-hidden="true" />
+                  <span>Recent price drops</span>
+                </h2>
+                <Button asChild variant="ghost" size="sm">
+                  <Link href="/explore">See all</Link>
+                </Button>
+              </div>
+
+              {recentDrops.length === 0 ? (
+                <EmptyState
+                  title="No recent price drops"
+                  description="All tracked prices are steady right now."
+                />
+              ) : (
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  {recentDrops.map((product) => (
+                    <PriceCard
+                      key={product.id}
+                      product={product}
+                      inWatchlist={watchlistIds.includes(product.id)}
+                      onToggleWatchlist={toggleWatchlist}
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* 3. Best Deals vs 90d Average */}
+            <section>
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="flex items-center gap-2 text-lg font-semibold">
+                  <Sparkles className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+                  <span>Best deals (below 90-day average)</span>
+                </h2>
+              </div>
+
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                {bestDeals.map((product) => (
                   <PriceCard
                     key={product.id}
                     product={product}
                     inWatchlist={watchlistIds.includes(product.id)}
                     onToggleWatchlist={toggleWatchlist}
                   />
-                )
+                ))}
+              </div>
+            </section>
+
+            {/* 4. Recently Viewed */}
+            <section>
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="flex items-center gap-2 text-lg font-semibold">
+                  <History className="h-4 w-4 text-[var(--muted-foreground)]" aria-hidden="true" />
+                  <span>Recently viewed</span>
+                </h2>
+              </div>
+
+              {recentlyViewed.length === 0 ? (
+                <EmptyState
+                  title="Nothing viewed yet"
+                  description="Open any product page from Explore to compare stores and inspect its 90-day chart."
+                  action={
+                    <Button asChild variant="outline">
+                      <Link href="/explore">Browse Explore</Link>
+                    </Button>
+                  }
+                />
+              ) : (
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  {recentlyViewed.map((product) => (
+                    <PriceCard
+                      key={product.id}
+                      product={product}
+                      inWatchlist={watchlistIds.includes(product.id)}
+                      onToggleWatchlist={toggleWatchlist}
+                    />
+                  ))}
+                </div>
               )}
-            </div>
-          )}
-        </section>
+            </section>
+          </>
+        )}
       </div>
     </AppShell>
   );

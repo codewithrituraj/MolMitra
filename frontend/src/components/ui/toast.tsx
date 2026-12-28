@@ -6,15 +6,26 @@ import { cn } from "@/lib/utils";
 
 export type ToastTone = "info" | "success" | "error";
 
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
 interface ToastItem {
   id: string;
   title: string;
   description?: string;
   tone: ToastTone;
+  action?: ToastAction;
 }
 
 interface ToastContextValue {
-  toast: (opts: { title: string; description?: string; tone?: ToastTone }) => void;
+  toast: (opts: {
+    title: string;
+    description?: string;
+    tone?: ToastTone;
+    action?: ToastAction;
+  }) => void;
 }
 
 const ToastContext = createContext<ToastContextValue | undefined>(undefined);
@@ -31,14 +42,16 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       title,
       description,
       tone = "info",
+      action,
     }: {
       title: string;
       description?: string;
       tone?: ToastTone;
+      action?: ToastAction;
     }) => {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      setItems((prev) => [...prev.slice(-2), { id, title, description, tone }]);
-      window.setTimeout(() => dismiss(id), 4000);
+      setItems((prev) => [...prev.slice(-2), { id, title, description, tone, action }]);
+      window.setTimeout(() => dismiss(id), 5000);
     },
     [dismiss]
   );
@@ -83,6 +96,18 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                 <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">
                   {item.description}
                 </p>
+              ) : null}
+              {item.action ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    item.action?.onClick();
+                    dismiss(item.id);
+                  }}
+                  className="mt-2 inline-flex rounded-md bg-[var(--primary-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--primary-soft-foreground)] hover:opacity-90"
+                >
+                  {item.action.label}
+                </button>
               ) : null}
             </div>
             <button

@@ -9,6 +9,7 @@ import {
 const WATCHLIST_KEY = "molmitra_watchlist_v1";
 const ALERTS_KEY = "molmitra_alerts_v1";
 const NOTIFICATIONS_KEY = "molmitra_notifications_v1";
+const RECENTLY_VIEWED_KEY = "molmitra_recently_viewed_v1";
 
 function safeRead<T>(key: string, fallback: T): T {
   if (typeof window === "undefined") return fallback;
@@ -52,4 +53,15 @@ export function loadNotifications(): DemoNotification[] {
 
 export function saveNotifications(notifications: DemoNotification[]): void {
   safeWrite(NOTIFICATIONS_KEY, notifications);
+}
+
+export function loadRecentlyViewedIds(): string[] {
+  return safeRead<string[]>(RECENTLY_VIEWED_KEY, []);
+}
+
+export function recordRecentlyViewed(productId: string): string[] {
+  const existing = loadRecentlyViewedIds().filter((id) => id !== productId);
+  const next = [productId, ...existing].slice(0, 8);
+  safeWrite(RECENTLY_VIEWED_KEY, next);
+  return next;
 }
