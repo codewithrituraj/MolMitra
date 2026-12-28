@@ -3,6 +3,42 @@
  */
 
 export type ProductSortOption = "relevance" | "price_asc" | "price_desc" | "drop_desc";
+export type HistoryPeriod = "7d" | "30d" | "90d";
+
+export interface PeriodStats {
+  period: string;
+  days: number;
+  has_data: boolean;
+  current_price: number | null;
+  lowest_price: number | null;
+  lowest_date: string | null;
+  highest_price: number | null;
+  average_price: number | null;
+  change_amount: number;
+  change_percent: number;
+  direction: "drop" | "rise" | "stable";
+  summary: string;
+}
+
+export interface ProductPricesResponse {
+  product_id: string;
+  product_name: string;
+  lowest_price_inr: number | null;
+  lowest_store_name: string | null;
+  available: boolean;
+  listings: StoreListingItem[];
+  last_checked_at: string | null;
+  is_demo_data: boolean;
+}
+
+export interface ProductHistoryResponse {
+  product_id: string;
+  period: HistoryPeriod;
+  points: PriceHistoryPoint[];
+  stats: PeriodStats;
+  last_checked_at: string | null;
+  is_demo_data: boolean;
+}
 
 export interface StoreListingItem {
   store_name: string;
@@ -157,4 +193,43 @@ export async function fetchMyPendingListings(
     throw new Error(`Could not load pending submissions (HTTP ${res.status}).`);
   }
   return res.json();
+}
+
+export async function fetchProductPrices(
+  id: string
+): Promise<ProductPricesResponse> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/products/${encodeURIComponent(id)}/prices`,
+    { cache: "no-store" }
+  );
+  if (!res.ok) {
+    throw new Error(`Could not load store prices (HTTP ${res.status}).`);
+  }
+  return res.json();
+}
+
+export async function fetchProductHistory(
+  id: string,
+  period: HistoryPeriod = "30d"
+): Promise<ProductHistoryResponse> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/products/${encodeURIComponent(id)}/history?period=${period}`,
+    { cache: "no-store" }
+  );
+  if (!res.ok) {
+    throw new Error(`Could not load price history (HTTP ${res.status}).`);
+  }
+  return res.json();
+}
+
+export function formatLastChecked(isoString: string | null | undefined): string {
+  if (!isoString) return "Last checked: just now";
+  const parsed = new Date(isoString);
+  if (Number.isNaN(parsed.getTime())) return "Last checked: recently";
+  return `Last checked: ${parsed.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  })}`;
 }

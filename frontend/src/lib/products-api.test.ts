@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildSearchSuggestions, ProductSummary } from "./products-api";
+import {
+  buildSearchSuggestions,
+  formatLastChecked,
+  ProductSummary,
+} from "./products-api";
 
 const SAMPLE_ITEMS: ProductSummary[] = [
   {
@@ -45,5 +49,13 @@ describe("buildSearchSuggestions", () => {
     expect(buildSearchSuggestions(SAMPLE_ITEMS, "mrxv3")).toHaveLength(1);
     expect(buildSearchSuggestions(SAMPLE_ITEMS, "sony")).toHaveLength(1);
     expect(buildSearchSuggestions(SAMPLE_ITEMS, "midnight")).toHaveLength(1);
+  });
+});
+
+describe("formatLastChecked", () => {
+  it("handles missing or valid ISO timestamps", () => {
+    expect(formatLastChecked(null)).toBe("Last checked: just now");
+    expect(formatLastChecked("invalid-date")).toBe("Last checked: recently");
+    expect(formatLastChecked("2026-12-29T03:00:00Z")).toContain("Last checked:");
   });
 });

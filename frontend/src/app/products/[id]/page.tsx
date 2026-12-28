@@ -8,15 +8,26 @@ import {
   Bell,
   Bookmark,
   BookmarkCheck,
+  Clock,
   ExternalLink,
 } from "lucide-react";
 import { formatINR } from "@/lib/format";
-import { fetchProductById, ProductDetail } from "@/lib/products-api";
+import {
+  fetchProductById,
+  fetchProductHistory,
+  fetchProductPrices,
+  formatLastChecked,
+  HistoryPeriod,
+  ProductDetail,
+  ProductHistoryResponse,
+  ProductPricesResponse,
+} from "@/lib/products-api";
 import { loadWatchlistIds, saveWatchlistIds } from "@/lib/storage";
 import { AppShell } from "@/components/layout/app-shell";
 import { DealBadge } from "@/components/molmitra/deal-badge";
 import { ChartCard } from "@/components/molmitra/chart-card";
 import {
+  EmptyState,
   ErrorState,
   Skeleton,
   SkeletonChart,
@@ -30,7 +41,11 @@ export default function ProductDetailPage() {
   const { toast } = useToast();
 
   const [product, setProduct] = useState<ProductDetail | null>(null);
+  const [prices, setPrices] = useState<ProductPricesResponse | null>(null);
+  const [historyData, setHistoryData] = useState<ProductHistoryResponse | null>(null);
+  const [period, setPeriod] = useState<HistoryPeriod>("30d");
   const [loading, setLoading] = useState(true);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [watchlistIds, setWatchlistIds] = useState<string[]>([]);
 
@@ -38,13 +53,19 @@ export default function ProductDetailPage() {
     setWatchlistIds(loadWatchlistIds());
   }, []);
 
-  const loadDetail = useCallback(async () => {
+  const loadInitial = useCallback(async () => {
     if (!productId) return;
     setLoading(true);
     setError(null);
     try {
-      const data = await fetchProductById(productId);
-      setProduct(data);
+      const [detailRes, pricesRes, histRes] = await Promise.all([
+        fetchProductById(productId),
+        fetchProductPrices(productId),
+        fetchProductHistory(productId, "30d"),
+      ]);
+      setProduct(detailRes);
+      setPrices(pricesRes);
+      setHistoryData(histRes);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Could not load product details."
@@ -55,8 +76,26 @@ export default function ProductDetailPage() {
   }, [productId]);
 
   useEffect(() => {
-    void loadDetail();
-  }, [loadDetail]);
+    void loadInitial();
+  }, [loadInitial]);
+
+  const handlePeriodChange = async (nextPeriod: HistoryPeriod) => {
+    setPeriod(nextPeriod);
+    if (!productId) return;
+    setHistoryLoading(true);
+    try {
+      const histRes = await fetchProductHistory(productId, nextPeriod);
+      setHistoryData(histRes);
+    } catch {
+      toast({
+        title: "Could not switch period",
+        description: "Please try again.",
+        tone: "error",
+      });
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
 
   const inWatchlist = product ? watchlistIds.includes(product.id) : false;
 
@@ -75,6 +114,10 @@ export default function ProductDetailPage() {
       return next;
     });
   };
+
+  const lastCheckedText = formatLastChecked(
+    prices?.last_checked_at ?? historyData?.last_checked_at
+  );
 
   return (
     <AppShell
@@ -98,7 +141,7 @@ export default function ProductDetailPage() {
           <ErrorState
             title="Could not load product"
             description={error}
-            onRetry={() => void loadDetail()}
+            onRetry={() => void loadInitial()}
           />
         ) : loading || !product ? (
           <div className="space-y-6">
@@ -115,28 +158,49 @@ export default function ProductDetailPage() {
                   <span>·</span>
                   <span>Variant: {product.variant}</span>
                 </div>
-                {product.is_demo_data ? (
-                  <span className="rounded-md bg-[var(--muted)] px-2 py-0.5 text-[11px] font-medium text-[var(--muted-foreground)]">
-                    Demo data
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1 text-xs text-[var(--muted-foreground)]">
+                    <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{lastCheckedText}</span>
                   </span>
-                ) : null}
+                  {product.is_demo_data ? (
+                    <span className="rounded-md bg-[var(--muted)] px-2 py-0.5 text-[11px] font-medium text-[var(--muted-foreground)]">
+                      Demo data
+                    </span>
+                  ) : null}
+                </div>
               </div>
 
               <div className="mt-4 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
                 <div>
-                  <p className="text-xs font-medium text-[var(--muted-foreground)]">
-                    Lowest price at <strong>{product.lowest_store_name}</strong>
-                  </p>
-                  <div className="mt-1 flex flex-wrap items-baseline gap-3">
-                    <span className="text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">
-                      {formatINR(product.lowest_price_inr)}
-                    </span>
-                    <DealBadge
-                      currentPrice={product.lowest_price_inr}
-                      referencePrice={product.previous_price_inr}
-                      showAmount
-                    />
-                  </div>
+                  {prices && !prices.available ? (
+                    <p className="text-sm font-semibold text-[var(--price-rise)]">
+                      Currently unavailable across tracked stores
+                    </p>
+                  ) : (
+                    <>
+                      <p className="text-xs font-medium text-[var(--muted-foreground)]">
+                        Lowest price at{" "}
+                        <strong>
+                          {prices?.lowest_store_name ?? product.lowest_store_name}
+                        </strong>
+                      </p>
+                      <div className="mt-1 flex flex-wrap items-baseline gap-3">
+                        <span className="text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">
+                          {formatINR(
+                            prices?.lowest_price_inr ?? product.lowest_price_inr
+                          )}
+                        </span>
+                        <DealBadge
+                          currentPrice={
+                            prices?.lowest_price_inr ?? product.lowest_price_inr
+                          }
+                          referencePrice={product.previous_price_inr}
+                          showAmount
+                        />
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 {/* Main Actions */}
@@ -174,7 +238,7 @@ export default function ProductDetailPage() {
             {/* Store Listings Comparison */}
             <section className="rounded-2xl border bg-[var(--card)] p-5 sm:p-6">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-base font-semibold">Available Demo Stores</h2>
+                <h2 className="text-base font-semibold">Store Price Comparison</h2>
                 {product.is_demo_data ? (
                   <span className="rounded-md bg-[var(--muted)] px-2 py-0.5 text-[11px] font-medium text-[var(--muted-foreground)]">
                     Demo data
@@ -182,49 +246,81 @@ export default function ProductDetailPage() {
                 ) : null}
               </div>
 
-              <div className="mt-4 divide-y">
-                {product.listings.map((listing) => (
-                  <div
-                    key={listing.store_name}
-                    className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
-                  >
-                    <div>
-                      <p className="text-sm font-semibold">{listing.store_name}</p>
-                      <p className="text-xs text-[var(--muted-foreground)]">
-                        MRP {formatINR(listing.mrp_inr)} ·{" "}
-                        {listing.availability_status.replace("_", " ")}
-                      </p>
+              {(prices?.listings ?? product.listings).length === 0 ? (
+                <div className="mt-4">
+                  <EmptyState
+                    title="No store listings available"
+                    description="Store pricing for this variant will appear once checked."
+                  />
+                </div>
+              ) : (
+                <div className="mt-4 divide-y">
+                  {(prices?.listings ?? product.listings).map((listing, index) => (
+                    <div
+                      key={listing.store_name}
+                      className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                    >
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <p className="text-sm font-semibold">{listing.store_name}</p>
+                          {index === 0 ? (
+                            <span className="rounded-full bg-[var(--price-drop-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--price-drop)]">
+                              Lowest
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="text-xs text-[var(--muted-foreground)]">
+                          MRP {formatINR(listing.mrp_inr)} ·{" "}
+                          {listing.availability_status.replace("_", " ")}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="text-lg font-bold tabular-nums">
+                          {formatINR(listing.effective_price_inr)}
+                        </span>
+                        <a
+                          href={listing.product_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium hover:bg-[var(--muted)]"
+                        >
+                          <span>Visit</span>
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        </a>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-3">
-                      <span className="text-lg font-bold tabular-nums">
-                        {formatINR(listing.effective_price_inr)}
-                      </span>
-                      <a
-                        href={listing.product_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium hover:bg-[var(--muted)]"
-                      >
-                        <span>Visit</span>
-                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                      </a>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </section>
 
-            {/* 90-Day Price History Chart */}
+            {/* 7d / 30d / 90d Price History Chart */}
             <ChartCard
-              title="90-day price history"
-              subtitle={`${product.name} · ${product.lowest_store_name}`}
-              currentPrice={product.lowest_price_inr}
+              title="Price history"
+              subtitle={`${product.name} · ${
+                prices?.lowest_store_name ?? product.lowest_store_name
+              }`}
+              summaryText={historyData?.stats.summary}
+              lastCheckedLabel={lastCheckedText}
+              currentPrice={
+                historyData?.stats.current_price ?? product.lowest_price_inr
+              }
               previousPrice={product.previous_price_inr}
-              lowestPrice={product.lowest_price_90d}
-              averagePrice={product.average_price_90d}
-              highestPrice={product.highest_price_90d}
-              data={product.history}
+              lowestPrice={
+                historyData?.stats.lowest_price ?? product.lowest_price_90d
+              }
+              lowestDate={historyData?.stats.lowest_date ?? undefined}
+              averagePrice={
+                historyData?.stats.average_price ?? product.average_price_90d
+              }
+              highestPrice={
+                historyData?.stats.highest_price ?? product.highest_price_90d
+              }
+              data={historyData?.points ?? product.history}
               isDemoData={product.is_demo_data}
+              activePeriod={period}
+              onPeriodChange={handlePeriodChange}
+              loading={historyLoading}
             />
 
             {/* Specifications */}

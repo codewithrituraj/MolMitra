@@ -1,6 +1,8 @@
 """FastAPI entry point for Molmitra Phase 1."""
 
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from apscheduler.schedulers.background import BackgroundScheduler
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -13,10 +15,38 @@ from app.services.pricing import parse_product_url
 
 settings = get_settings()
 
+
+def _scheduled_collect_job() -> None:
+    """Periodic APScheduler job that collects prices through the active provider."""
+    products_router.get_tracker_engine().collect_prices(
+        products_router.get_price_provider()
+    )
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Run initial price collection and schedule periodic checks via APScheduler."""
+    scheduler = BackgroundScheduler(timezone="UTC")
+    scheduler.add_job(
+        _scheduled_collect_job,
+        trigger="interval",
+        minutes=60,
+        id="molmitra-price-collector",
+        replace_existing=True,
+    )
+    scheduler.start()
+    _scheduled_collect_job()
+    try:
+        yield
+    finally:
+        scheduler.shutdown(wait=False)
+
+
 app = FastAPI(
     title=settings.app_name,
     version=settings.app_version,
-    description="Molmitra consumer price-tracking API (Phase 1).",
+    description="Molmitra consumer price-tracking API.",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
