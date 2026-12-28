@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from app.auth.supabase import AuthenticatedUser, get_current_user
 from app.config import get_settings
+from app.routers import products as products_router
 from app.services.pricing import parse_product_url
 
 
@@ -25,6 +26,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(products_router.router)
 
 
 class HealthResponse(BaseModel):

@@ -17,12 +17,18 @@ class Settings(BaseSettings):
     supabase_anon_key: str = ""
     supabase_service_role_key: str = ""
     supabase_jwt_secret: str = ""
+    admin_user_ids: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @property
+    def admin_user_id_set(self) -> set[str]:
+        """Return comma-separated admin user IDs as a set."""
+        return {uid.strip() for uid in self.admin_user_ids.split(",") if uid.strip()}
 
     @property
     def cors_origin_list(self) -> list[str]:
